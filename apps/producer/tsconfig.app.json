@@ -1,0 +1,1 @@
+{"extends": "../../tsconfig.json", "compilerOptions": {"outDir": "../../dist/apps/producer"}, "include": ["src/**/*", "../../libs/contracts/src/**/*"], "exclude": ["node_modules", "dist", "test", "**/*spec.ts"]}

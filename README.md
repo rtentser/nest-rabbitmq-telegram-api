@@ -9,6 +9,16 @@
 - `libs/contracts` - общие контракты событий, очередей и routing keys.
 - `docker-compose.yml` - RabbitMQ, producer и consumer.
 
+## Архитектурные решения
+
+Producer и Consumer разделены как отдельные Nest-приложения в одном репозитории. Общие имена exchange/queue/routing key и контракт события вынесены в `libs/contracts`, чтобы не дублировать протокол обмена между сервисами.
+
+RabbitMQ используется через `amqplib`, а не через высокоуровневый transport Nest, потому что в задании важны явные publisher confirms, manual ack и контроль повторной обработки. Producer открывает confirm channel и ждет подтверждения брокера. Consumer читает из durable queue с `noAck: false`, подтверждает сообщение только после успешной бизнес-обработки и перекладывает неуспешные события в `notifications.failed` после исчерпания retry.
+
+Идемпотентность завязана на `eventId`: producer генерирует UUID, если клиент не передал свой ключ. Consumer хранит обработанные `eventId` в памяти процесса, что достаточно для демонстрации механики, но для production лучше заменить это на Redis/PostgreSQL с TTL или отдельную таблицу обработанных сообщений.
+
+Telegram-уведомления отправляются plain text. Это намеренно: произвольный текст событий часто содержит `_`, `*`, URL или JSON-фрагменты, которые ломают Telegram Markdown без дополнительного escaping.
+
 ## Возможности
 
 - UUID/event id для идемпотентности.
@@ -18,7 +28,7 @@
 - Повторная обработка через заголовок `x-retry-count`.
 - Failed queue `notifications.failed` после исчерпания ретраев.
 - Swagger UI для Producer API.
-- Jest-тесты для общих контрактов.
+- Jest-тесты для контрактов и Telegram service.
 
 ## Быстрый запуск в WSL
 
@@ -45,15 +55,23 @@ login: guest
 password: guest
 ```
 
+После проверки можно остановить окружение:
+
+```bash
+docker compose down
+```
+
 ## Telegram
 
 Создайте бота через `@BotFather`, получите токен и укажите переменные окружения:
 
 ```bash
 export TELEGRAM_BOT_TOKEN=123456:token
-export TELEGRAM_DEFAULT_CHAT_ID=123456789
+export TELEGRAM_DEFAULT_CHAT_ID=1085927532
 docker compose up --build
 ```
+
+Для личного чата нужен числовой `chat_id`. Чтобы узнать его, напишите боту любое сообщение и вызовите `getUpdates`; в ответе будет `message.chat.id`. Username вроде `@rtentser` для private chat обычно не подходит и может вернуть `Bad Request: chat not found`.
 
 `chatId` можно также передать в теле запроса, тогда он переопределит `TELEGRAM_DEFAULT_CHAT_ID`.
 
@@ -93,3 +111,17 @@ docker compose up rabbitmq
 RABBITMQ_URL=amqp://guest:guest@localhost:5672 npm run start:dev:producer
 RABBITMQ_URL=amqp://guest:guest@localhost:5672 npm run start:dev:consumer
 ```
+
+## Проверки
+
+```bash
+npm test
+npm run build
+docker compose config
+```
+
+## Ограничения демонстрационной версии
+
+- Deduplication хранится в памяти consumer и сбрасывается при рестарте.
+- Retry выполняется немедленным republish в ту же очередь; в production обычно добавляют delayed exchange или retry queues с TTL.
+- Telegram token и chat id читаются из env; секреты не должны попадать в git.

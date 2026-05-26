@@ -33,7 +33,7 @@ export class RabbitmqProducerService implements OnModuleDestroy {
   }
 
   private async publishWithRetry(event: NotificationEvent): Promise<void> {
-    const attempts = this.config.get<number>("RABBITMQ_PUBLISH_RETRIES", 5);
+    const attempts = this.getNumberConfig("RABBITMQ_PUBLISH_RETRIES", 5);
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -79,6 +79,12 @@ export class RabbitmqProducerService implements OnModuleDestroy {
     this.channel = await this.connection.createConfirmChannel();
     await this.channel.assertExchange(NOTIFICATION_EXCHANGE, "direct", { durable: true });
     return this.channel;
+  }
+
+  private getNumberConfig(key: string, fallback: number): number {
+    const value = this.config.get<string | number>(key);
+    const parsed = typeof value === "number" ? value : Number(value ?? fallback);
+    return Number.isFinite(parsed) ? parsed : fallback;
   }
 
   private delay(ms: number): Promise<void> {

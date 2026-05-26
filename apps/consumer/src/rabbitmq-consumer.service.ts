@@ -43,7 +43,7 @@ export class RabbitmqConsumerService implements OnModuleInit, OnModuleDestroy {
     await channel.assertQueue(NOTIFICATION_QUEUE, { durable: true });
     await channel.assertQueue(NOTIFICATION_FAILED_QUEUE, { durable: true });
     await channel.bindQueue(NOTIFICATION_QUEUE, NOTIFICATION_EXCHANGE, NOTIFICATION_ROUTING_KEY);
-    await channel.prefetch(this.config.get<number>("RABBITMQ_PREFETCH", 5));
+    await channel.prefetch(this.getNumberConfig("RABBITMQ_PREFETCH", 5));
 
     await channel.consume(NOTIFICATION_QUEUE, (message) => void this.handleMessage(message), { noAck: false });
     this.logger.log(`Consumer is listening on ${NOTIFICATION_QUEUE}`);
@@ -84,7 +84,7 @@ export class RabbitmqConsumerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const maxRetries = this.config.get<number>("RABBITMQ_CONSUME_RETRIES", 3);
+    const maxRetries = this.getNumberConfig("RABBITMQ_CONSUME_RETRIES", 3);
     const retryCount = Number(message.properties.headers?.["x-retry-count"] ?? 0);
     const eventId = message.properties.messageId ?? "unknown";
     const reason = error instanceof Error ? error.message : String(error);
@@ -114,5 +114,11 @@ export class RabbitmqConsumerService implements OnModuleInit, OnModuleDestroy {
     await this.channel.waitForConfirms();
     this.channel.ack(message);
     this.logger.error(`Event ${eventId} moved to ${NOTIFICATION_FAILED_QUEUE}: ${reason}`);
+  }
+
+  private getNumberConfig(key: string, fallback: number): number {
+    const value = this.config.get<string | number>(key);
+    const parsed = typeof value === "number" ? value : Number(value ?? fallback);
+    return Number.isFinite(parsed) ? parsed : fallback;
   }
 }

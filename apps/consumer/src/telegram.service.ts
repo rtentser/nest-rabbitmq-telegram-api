@@ -17,11 +17,11 @@ export class TelegramService {
       return;
     }
 
-    const text = [`*${event.payload.title}*`, event.payload.message, "", `Event: ${event.eventId}`].join("\n");
+    const text = [event.payload.title, event.payload.message, "", `Event: ${event.eventId}`].join("\n");
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "Markdown" }),
+      body: JSON.stringify({ chat_id: chatId, text }),
     });
 
     if (!response.ok) {
